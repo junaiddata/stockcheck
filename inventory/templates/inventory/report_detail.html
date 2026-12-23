@@ -16,7 +16,10 @@
         </div>
         
         <div class="card-body">
-            <!-- SUMMARY SECTION -->
+            {% if not product.is_active %}
+    <div class="alert alert-danger py-2 mb-3 fw-bold">⚠ This item is INACTIVE. Count it only if it is physically in stock.</div>
+    {% endif %}
+<!-- SUMMARY SECTION -->
             <div class="row mb-4">
                 <div class="col-md-6">
                     <div class="alert alert-primary text-center mb-2">
@@ -39,6 +42,8 @@
                         <tr>
                             <th>Time</th>
                             <th>Location (WH)</th>
+                            <th>Aisle</th>
+                            <th>Rack</th>
                             <!-- Renamed to just 'Qty' -->
                             <th>Qty</th>
                             <!-- New Column -->
@@ -52,6 +57,8 @@
                         <tr>
                             <td class="text-muted small">{{ entry.timestamp|date:"d M Y H:i" }}</td>
                             <td>{{ entry.location }}</td>
+                            <td>{{ entry.aisle|default:"-" }}</td>
+                            <td>{{ entry.rack_number|default:"-" }}</td>
                             
                             <!-- Good Quantity -->
                             <td class="fw-bold fs-5">

@@ -6,6 +6,15 @@ from .models import Brand, Product, StockEntry
 from .forms import StockEntryForm
 from django.db import models
 from django.contrib.auth.models import User 
+
+
+def location_totals(entries):
+    """Per-location subtotals for a user's entries (order_by resets default ordering so grouping works)."""
+    return list(
+        entries.order_by('location').values('location').annotate(
+            good=Sum('quantity'), damaged=Sum('damaged_quantity')
+        )
+    )
 # 1. Select Brand
 @login_required
 def brand_select(request):
@@ -74,14 +83,16 @@ def product_detail(request, product_id):
     initial_loc = request.session.get('last_location', '')
 
     if request.method == 'POST':
-        form = StockEntryForm(request.POST,request.FILES)
+        form = StockEntryForm(request.POST, request.FILES, user=request.user)
         if form.is_valid():
             entry = form.save(commit=False)
             entry.product = product
             entry.user = request.user
             entry.save()
             request.session['last_location'] = entry.location
-            
+            request.session['last_aisle'] = entry.aisle
+            request.session['last_rack'] = entry.rack_number
+
             # --- CHECK WHERE TO REDIRECT ---
             # If the form has a hidden field 'next', go there.
             next_url = request.POST.get('next')
@@ -90,10 +101,15 @@ def product_detail(request, product_id):
             
             return redirect('product_detail', product_id=product.id)
     else:
-        form = StockEntryForm(initial={'location': initial_loc})
+        form = StockEntryForm(initial={
+            'location': initial_loc,
+            'aisle': request.session.get('last_aisle', ''),
+            'rack_number': request.session.get('last_rack', ''),
+        }, user=request.user)
 
     return render(request, 'inventory/detail.html', {
-        'product': product, 'form': form, 'entries': user_entries, 'total': total
+        'product': product, 'form': form, 'entries': user_entries, 'total': total,
+        'loc_totals': location_totals(user_entries),
     })
 
 @login_required
@@ -106,10 +122,15 @@ def product_popup(request, product_id):
     total_damaged = user_entries.aggregate(Sum('damaged_quantity'))['damaged_quantity__sum'] or 0
     
     initial_loc = request.session.get('last_location', '')
-    form = StockEntryForm(initial={'location': initial_loc})
-    
+    form = StockEntryForm(initial={
+        'location': initial_loc,
+        'aisle': request.session.get('last_aisle', ''),
+        'rack_number': request.session.get('last_rack', ''),
+    }, user=request.user)
+
     return render(request, 'inventory/popup_content.html', {
-        'product': product, 
+        'loc_totals': location_totals(user_entries),
+        'product': product,
         'form': form, 
         'entries': user_entries, 
         'total': total_good,
@@ -123,7 +144,7 @@ def master_report(request):
     brands = Brand.objects.all().order_by('name')
 
     # --- FILTERING LOGIC ---
-    products = Product.objects.all().order_by('item_code')
+    products = Product.objects.annotate(total=Coalesce(Sum('entries__quantity'), 0)).order_by('-total')
     
     # 1. Filter by Brand (Multi-select)
     selected_brand_ids = request.GET.getlist('brands')
@@ -140,6 +161,19 @@ def master_report(request):
             models.Q(description__icontains=query) |
             models.Q(upc_code__icontains=query)
         )
+
+    # 3. Filter by Status (default = all, nothing is hidden)
+    status = request.GET.get('status', '')
+    if status == 'active':
+        products = products.filter(is_active=True)
+    elif status == 'inactive':
+        products = products.filter(is_active=False)
+    else:
+        status = ''
+
+    # Summary for the current filters: inactive items, and how many of them have counts
+    inactive_total = products.filter(is_active=False).count()
+    inactive_counted = products.filter(is_active=False, total__gt=0).count()
 
     # --- PAGINATION (Critical for 29k items) ---
     paginator = Paginator(products, 50) # Show 50 items per page
@@ -161,6 +195,7 @@ def master_report(request):
             'desc': p.description, 
             'brand': p.brand.name,
             'system_stock': p.system_stock,
+            'is_active': p.is_active,
             'cols': []
         }
         
@@ -198,6 +233,9 @@ def master_report(request):
         'data': products_with_data,
         'selected_brands': selected_brand_ids,
         'query': query,
+        'status': status,
+        'inactive_total': inactive_total,
+        'inactive_counted': inactive_counted,
     })
 
 
@@ -226,6 +264,13 @@ def export_report(request):
             models.Q(upc_code__icontains=query)
         )
 
+    # Same status filter as the report
+    status = request.GET.get('status', '')
+    if status == 'active':
+        products = products.filter(is_active=True)
+    elif status == 'inactive':
+        products = products.filter(is_active=False)
+
     # Optimization: Prefetch entries to avoid N+1 query problem
     # This makes the export much faster
     products = products.prefetch_related('entries')
@@ -241,7 +286,7 @@ def export_report(request):
     for team in teams:
         headers.append(f"{team.username}")
     
-    headers.extend(['Total Count', 'Total Damaged', 'Variance'])
+    headers.extend(['Total Count', 'Total Damaged', 'Variance', 'Active'])
     ws.append(headers)
 
     # 5. LOOP DATA AND WRITE ROWS
@@ -269,7 +314,7 @@ def export_report(request):
             row.append(team_qty)
 
         # Add final totals
-        row.extend([grand_total, grand_damaged, variance])
+        row.extend([grand_total, grand_damaged, variance, 'Y' if p.is_active else 'N'])
         
         # Write to Excel
         ws.append(row)

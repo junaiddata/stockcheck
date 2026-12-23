@@ -1,4 +1,7 @@
 <div class="p-3">
+    {% if not product.is_active %}
+    <div class="alert alert-danger py-2 mb-3 fw-bold">⚠ This item is INACTIVE. Count it only if it is physically in stock.</div>
+    {% endif %}
     <!-- HEADER: Show Good vs Damaged Totals -->
     <div id="popup-header" class="d-flex gap-2 mb-3">
         <div class="alert alert-light border text-center flex-fill py-2 mb-0">
@@ -11,6 +14,14 @@
         </div>
     </div>
 
+    {% if loc_totals %}
+    <div class="d-flex flex-wrap gap-1 mb-3">
+        {% for t in loc_totals %}
+        <span class="badge bg-light text-dark border">{{ t.location }}: <span class="text-primary">{{ t.good }}</span>{% if t.damaged %} / <span class="text-danger">D {{ t.damaged }}</span>{% endif %}</span>
+        {% endfor %}
+    </div>
+    {% endif %}
+
     <form action="{% url 'product_detail' product.id %}" method="post" enctype="multipart/form-data">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ request.META.HTTP_REFERER }}">
@@ -19,6 +30,19 @@
         <div class="mb-2">
             <label class="small text-muted fw-bold">Location</label>
             {{ form.location }}
+            {% if form.location.errors %}<div class="text-danger small">{{ form.location.errors|join:', ' }}</div>{% endif %}
+        </div>
+
+        <!-- AISLE & RACK (optional) -->
+        <div class="row g-2 mb-2">
+            <div class="col-6">
+                <label class="small text-muted fw-bold">Aisle <span class="fw-normal">(optional)</span></label>
+                {{ form.aisle }}
+            </div>
+            <div class="col-6">
+                <label class="small text-muted fw-bold">Rack No. <span class="fw-normal">(optional)</span></label>
+                {{ form.rack_number }}
+            </div>
         </div>
 
         <!-- QUANTITY INPUTS ROW -->
@@ -59,7 +83,7 @@
             {% for entry in entries %}
             <div class="list-group-item d-flex justify-content-between align-items-center px-0 py-2">
                 <div class="d-flex align-items-center">
-                    <span class="badge bg-light text-dark border me-2">{{ entry.location }}</span>
+                    <span class="badge bg-light text-dark border me-2">{{ entry.location }}{% if entry.aisle %} · Aisle {{ entry.aisle }}{% endif %}{% if entry.rack_number %} · Rack {{ entry.rack_number }}{% endif %}</span>
                     <div>
                         {% if entry.quantity > 0 %}
                         <span class="text-primary fw-bold me-2">G: {{ entry.quantity }}</span>

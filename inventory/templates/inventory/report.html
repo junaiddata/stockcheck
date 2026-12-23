@@ -28,6 +28,15 @@
                     </div>
                 </div>
 
+                <div class="col-md-2">
+                    <label class="form-label fw-bold">Status</label>
+                    <select name="status" class="form-select">
+                        <option value="" {% if not status %}selected{% endif %}>All items</option>
+                        <option value="active" {% if status == 'active' %}selected{% endif %}>Active only</option>
+                        <option value="inactive" {% if status == 'inactive' %}selected{% endif %}>Inactive only</option>
+                    </select>
+                </div>
+
                 <div class="col-md-2 d-flex align-items-end">
                     <button type="submit" class="btn btn-primary w-100">Apply Filters</button>
 
@@ -40,6 +49,13 @@
             </form>
         </div>
     </div>
+
+    {% if inactive_total %}
+    <div class="alert alert-warning py-2">
+        🚫 <strong>{{ inactive_counted }}</strong> inactive item{{ inactive_counted|pluralize }} with counts
+        (out of {{ inactive_total }} inactive in this view). Inactive rows are shown in red.
+    </div>
+    {% endif %}
 
     <!-- 2. THE REPORT TABLE -->
     <div class="table-responsive">
@@ -63,9 +79,9 @@
             </thead>
             <tbody>
                 {% for row in data %}
-                <tr>
+                <tr{% if not row.is_active %} class="table-danger"{% endif %}>
                     <td class="text-start">
-                        <strong>{{ row.code }}</strong><br>
+                        <strong>{{ row.code }}</strong>{% if not row.is_active %}<span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1">🚫 INACTIVE</span>{% endif %}<br>
                         <small class="text-muted">{{ row.desc|truncatechars:30 }}</small><br>
                         <span class="badge bg-light text-dark border">{{ row.brand }}</span>
                     </td>
@@ -125,10 +141,10 @@
         <ul class="pagination justify-content-center">
             {% if page_obj.has_previous %}
                 <li class="page-item">
-                    <a class="page-link" href="?page=1&q={{ query }}{% for b in selected_brands %}&brands={{ b }}{% endfor %}">&laquo; First</a>
+                    <a class="page-link" href="?page=1&q={{ query }}{% for b in selected_brands %}&brands={{ b }}{% endfor %}&status={{ status }}">&laquo; First</a>
                 </li>
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ query }}{% for b in selected_brands %}&brands={{ b }}{% endfor %}">Previous</a>
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ query }}{% for b in selected_brands %}&brands={{ b }}{% endfor %}&status={{ status }}">Previous</a>
                 </li>
             {% endif %}
 
@@ -138,10 +154,10 @@
 
             {% if page_obj.has_next %}
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ query }}{% for b in selected_brands %}&brands={{ b }}{% endfor %}">Next</a>
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ query }}{% for b in selected_brands %}&brands={{ b }}{% endfor %}&status={{ status }}">Next</a>
                 </li>
                 <li class="page-item">
-                    <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&q={{ query }}{% for b in selected_brands %}&brands={{ b }}{% endfor %}">Last &raquo;</a>
+                    <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&q={{ query }}{% for b in selected_brands %}&brands={{ b }}{% endfor %}&status={{ status }}">Last &raquo;</a>
                 </li>
             {% endif %}
         </ul>
