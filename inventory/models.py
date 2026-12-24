@@ -34,9 +34,9 @@ class Product(models.Model):
     brand = models.ForeignKey(Brand, on_delete=models.CASCADE)
     
     # db_index=True makes searching 29,000 items fast
-    item_code = models.CharField(max_length=50, unique=True, db_index=True) 
-    upc_code = models.CharField(max_length=50, blank=True, null=True, db_index=True)
-    description = models.CharField(max_length=255, blank=True, default='')
+    item_code = models.CharField(max_length=100, unique=True, db_index=True)
+    upc_code = models.CharField(max_length=100, blank=True, null=True, db_index=True)
+    description = models.CharField(max_length=1000, blank=True, default='')
     
     system_stock = models.IntegerField(default=0) 
     # Inactive items are still shown & countable; they are only flagged in the UI

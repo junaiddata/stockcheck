@@ -7,6 +7,12 @@
             <h2 class="mb-3 text-center">Select Brand</h2>
             <p class="text-center text-muted">Select one or more brands to begin</p>
 
+            <div class="d-grid mb-3">
+                <a href="{% url 'product_search' %}?all=1" class="btn btn-outline-primary btn-lg">
+                    🔍 I don't know the brand &ndash; search all
+                </a>
+            </div>
+
             <!-- Brand Search Input -->
             <!-- REMOVED 'onkeyup', added id 'brandSearch' -->
             <input type="text" id="brandSearch" class="form-control mb-3 p-3" 

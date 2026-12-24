@@ -9,11 +9,12 @@
             &larr; Brands
         </a>
         <span class="badge bg-light text-dark border">
-            {{ selected_brands|length }} Selected
+            {% if search_all %}All Brands{% else %}{{ selected_brands|length }} Selected{% endif %}
         </span>
     </div>
 
     <form method="get" class="d-flex gap-2">
+        {% if search_all %}<input type="hidden" name="all" value="1">{% endif %}
         {% for bid in brand_ids %}
             <input type="hidden" name="brands" value="{{ bid }}">
         {% endfor %}
@@ -24,6 +25,16 @@
         <button type="submit" class="btn btn-primary btn-lg px-3">🔍</button>
     </form>
 </div>
+
+{% if found_in_other_brands %}
+<div class="alert alert-warning fw-bold">
+    ⚠ Not found in your selected brands. Showing matches from other brands &ndash; check the brand name before counting.
+</div>
+{% elif query and not products %}
+<div class="alert alert-danger text-center fw-bold">
+    ❌ No item found for "{{ query }}" in any brand.
+</div>
+{% endif %}
 
 <!-- 1. DESKTOP VIEW (Hidden on Mobile) -->
 <div class="d-none d-md-block table-responsive bg-white rounded shadow-sm">
@@ -43,6 +54,7 @@
                 <td>
                     {{ p.description }}<br>
                     <small class="text-muted">UPC: {{ p.upc_code }}</small>
+                    <span class="badge bg-light text-dark border ms-1">{{ p.brand.name }}</span>
                 </td>
                 <td class="text-center">
                     <!-- Good Count -->
@@ -77,6 +89,7 @@
                 <h5 class="mb-1 fw-bold text-primary">{{ p.item_code }}{% if not p.is_active %}<span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1">🚫 INACTIVE</span>{% endif %}</h5>
                 <p class="mb-1 small text-dark lh-sm">{{ p.description }}</p>
                 <small class="text-muted" style="font-size: 0.75rem;">{{ p.upc_code }}</small>
+                <span class="badge bg-light text-dark border ms-1">{{ p.brand.name }}</span>
             </div>
 
             <!-- Right Side: Count Badge & Arrow -->
@@ -94,10 +107,12 @@
         </div>
     </div>
     {% empty %}
+    {% if not query %}
     <div class="text-center py-5 text-muted">
         <h4>📦 Ready</h4>
         <p>Scan a barcode or type to search.</p>
     </div>
+    {% endif %}
     {% endfor %}
 </div>
 

@@ -15,6 +15,16 @@ def location_totals(entries):
             good=Sum('quantity'), damaged=Sum('damaged_quantity')
         )
     )
+def filter_by_words(products, query):
+    """Every word must appear in item code, description or UPC; word order does not matter."""
+    for word in query.split():
+        products = products.filter(
+            models.Q(item_code__icontains=word) |
+            models.Q(description__icontains=word) |
+            models.Q(upc_code__icontains=word)
+        )
+    return products
+
 # 1. Select Brand
 @login_required
 def brand_select(request):
@@ -28,26 +38,33 @@ from django.db.models.functions import Coalesce
 @login_required
 def product_search(request):
     brand_ids = request.GET.getlist('brands')
-    query = request.GET.get('q', '')
-    
-    if not brand_ids:
+    query = request.GET.get('q', '').strip()
+    # 'all=1' = the counter does not know the brand, so search every brand
+    search_all = request.GET.get('all') == '1'
+
+    if search_all:
+        brand_ids = []
+    elif not brand_ids:
         return redirect('brand_select')
 
     selected_brands = Brand.objects.filter(id__in=brand_ids)
-    
+
     # Start with an empty list
     products = Product.objects.none()
+    found_in_other_brands = False
 
     if query:
-        # 1. Filter by Brand AND Search Query
-        products = Product.objects.filter(
-            brand__id__in=brand_ids
-        ).filter(
-            Q(item_code__icontains=query) | 
-            Q(description__icontains=query) | 
-            Q(upc_code__icontains=query)
-        )
-        
+        # 1. Filter by Search Query
+        matches = filter_by_words(Product.objects.select_related('brand'), query)
+        products = matches
+
+        if not search_all:
+            products = matches.filter(brand__id__in=brand_ids)
+            # Nothing in the ticked brands: the wrong brand may be ticked
+            if not products.exists():
+                products = matches
+                found_in_other_brands = matches.exists()
+
         # 2. THE FIX: Attach 'user_total' to every product row
         # This sums up quantity ONLY for the logged-in user
         products = products.annotate(
@@ -69,7 +86,9 @@ def product_search(request):
         'products': products, 
         'selected_brands': selected_brands,
         'brand_ids': brand_ids,
-        'query': query
+        'query': query,
+        'search_all': search_all,
+        'found_in_other_brands': found_in_other_brands,
     })
 
 # 3. Item Detail & Counting
@@ -155,12 +174,7 @@ def master_report(request):
 
     # 2. Filter by Search Text
     query = request.GET.get('q', '')
-    if query:
-        products = products.filter(
-            models.Q(item_code__icontains=query) | 
-            models.Q(description__icontains=query) |
-            models.Q(upc_code__icontains=query)
-        )
+    products = filter_by_words(products, query)
 
     # 3. Filter by Status (default = all, nothing is hidden)
     status = request.GET.get('status', '')
@@ -257,12 +271,7 @@ def export_report(request):
 
     # Filter by Search Query
     query = request.GET.get('q', '')
-    if query:
-        products = products.filter(
-            models.Q(item_code__icontains=query) | 
-            models.Q(description__icontains=query) |
-            models.Q(upc_code__icontains=query)
-        )
+    products = filter_by_words(products, query)
 
     # Same status filter as the report
     status = request.GET.get('status', '')
